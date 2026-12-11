@@ -1,54 +1,46 @@
+import math
 import tkinter as tk
 from tkinter import ttk
 
 
-BG = "#111820"
-PANEL = "#1B2631"
-TEXT = "#E0E7EC"
-MUTED = "#9AA8B2"
-ACCENT = "#91B3A5"
-OIL = "#568B91"
-GREEN = "#89B6A2"
-ORANGE = "#C89A76"
-INK = "#CBD5DB"
-LINE = "#34424E"
+BG = "#0B1220"
+PANEL = "#111C2E"
+TEXT = "#F1F5F9"
+MUTED = "#94A3B8"
+ACCENT = "#38BDF8"
+OIL = "#0E7490"
+GREEN = "#34D399"
+ORANGE = "#FBBF24"
+LINE = "#26364A"
 
 
 class HydraulicLiftSimulation:
-    MAX_LIFT_PX = 85
+    MAX_LIFT_PX = 100
 
     def __init__(self, root):
         self.root = root
-        self.root.title("The Little Lift Shop")
-        self.root.geometry("1040x850")
-        self.root.minsize(920, 780)
+        self.root.title("Pascal Lab | Hydraulic Lift")
+        self.root.geometry("1180x760")
+        self.root.minsize(1000, 700)
         self.root.configure(bg=BG)
 
-        self.input_force = tk.DoubleVar(value=500)
+        self.input_force = tk.DoubleVar(value=100)
         self.small_area = tk.DoubleVar(value=0.01)
         self.large_area = tk.DoubleVar(value=0.10)
-        self.load_mass = tk.DoubleVar(value=400)
-        self.cargo_options = [
-            ("ENGINE", 400),
-            ("PIANO", 750),
-            ("MOTOR", 1200),
-            ("TINY HOUSE", 2400),
-        ]
-        self.cargo_index = 0
+        self.load_mass = tk.DoubleVar(value=500)
 
         self.lift_px = 0
         self.pump_steps = 0
         self.animating = False
-        self._last_canvas_size = (0, 0)
+        self.animation_phase = 0
+        self.auto_run = tk.BooleanVar(value=False)
+        self.auto_speed = tk.DoubleVar(value=1.0)
+        self.auto_after_id = None
 
         self._configure_styles()
         self._build_ui()
-        self.canvas.bind("<Configure>", self._on_canvas_resize)
-        self.canvas.bind("<space>", self._pump_from_keyboard)
-        self.canvas.bind("<Return>", self._pump_from_keyboard)
-        self.root.bind("<space>", self._pump_from_keyboard)
-        self.root.bind("<Return>", self._pump_from_keyboard)
         self._update_simulation()
+        self.root.after(70, self._animate_scene)
 
     def _configure_styles(self):
         style = ttk.Style()
@@ -56,80 +48,99 @@ class HydraulicLiftSimulation:
         style.configure(
             "TScale",
             background=PANEL,
-            troughcolor="#34424E",
+            troughcolor="#26364A",
             sliderthickness=18,
         )
         style.configure(
             "TButton",
-            font=("Segoe UI", 9, "bold"),
-            padding=(10, 8),
+            font=("Segoe UI", 10, "bold"),
+            padding=(12, 10),
             borderwidth=0,
         )
         style.configure(
             "Accent.TButton",
             background=ACCENT,
-            foreground="#101820",
+            foreground="#082032",
         )
         style.map(
             "Accent.TButton",
-            background=[("active", "#A5C3B6"), ("disabled", "#46535E")],
+            background=[("active", "#7DD3FC"), ("disabled", "#334155")],
         )
         style.configure(
             "Secondary.TButton",
-            background="#2A3742",
+            background="#26364A",
             foreground=TEXT,
         )
         style.map(
             "Secondary.TButton",
-            background=[("active", "#364550")],
+            background=[("active", "#34465E")],
         )
         style.configure(
-            "Cargo.TButton",
-            background="#2A3742",
+            "TSpinbox",
+            font=("Segoe UI", 9),
+            fieldbackground="#0E1828",
             foreground=TEXT,
-            font=("Segoe UI", 8, "bold"),
-            padding=(6, 6),
+            arrowcolor=ACCENT,
+            padding=(5, 4),
         )
         style.configure(
-            "SelectedCargo.TButton",
-            background=ACCENT,
-            foreground="#101820",
-            font=("Segoe UI", 8, "bold"),
-            padding=(6, 6),
+            "Auto.TCheckbutton",
+            background=PANEL,
+            foreground=TEXT,
+            font=("Segoe UI", 9, "bold"),
         )
         style.map(
-            "Cargo.TButton",
-            background=[("active", "#364550")],
+            "Auto.TCheckbutton",
+            foreground=[("disabled", MUTED), ("active", TEXT)],
         )
 
     def _build_ui(self):
         header = tk.Frame(self.root, bg=BG)
-        header.pack(fill="x", padx=24, pady=(18, 12))
+        header.pack(fill="x", padx=28, pady=(22, 16))
+        header.columnconfigure(0, weight=1)
 
+        title_block = tk.Frame(header, bg=BG)
+        title_block.grid(row=0, column=0, sticky="w")
         tk.Label(
-            header,
-            text="HYDRAULIC LIFT",
+            title_block,
+            text="PASCAL",
             bg=BG,
-            fg=TEXT,
-            font=("Segoe UI", 22, "bold"),
+            fg=ACCENT,
+            font=("Segoe UI", 10, "bold"),
         ).pack(anchor="w")
         tk.Label(
-            header,
-            text="Pascal's principle, in motion.",
+            title_block,
+            text="Hydraulic lift",
+            bg=BG,
+            fg=TEXT,
+            font=("Segoe UI", 24, "bold"),
+        ).pack(anchor="w", pady=(1, 0))
+        tk.Label(
+            title_block,
+            text="Explore how pressure transfers through a confined fluid.",
             bg=BG,
             fg=MUTED,
             font=("Segoe UI", 10),
         ).pack(anchor="w", pady=(2, 0))
+        tk.Label(
+            header,
+            text="●  LIVE SIMULATION",
+            bg="#102A36",
+            fg=GREEN,
+            font=("Segoe UI", 9, "bold"),
+            padx=14,
+            pady=9,
+        ).grid(row=0, column=1, sticky="e", padx=(12, 0))
 
         main = tk.Frame(self.root, bg=BG)
-        main.pack(fill="both", expand=True, padx=26, pady=(0, 22))
+        main.pack(fill="both", expand=True, padx=28, pady=(0, 24))
         main.columnconfigure(0, weight=6)
         main.columnconfigure(1, weight=4)
         main.rowconfigure(0, weight=1)
 
         diagram_panel = tk.Frame(main, bg=PANEL, highlightthickness=1,
                                  highlightbackground=LINE)
-        diagram_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        diagram_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         diagram_panel.rowconfigure(1, weight=1)
         diagram_panel.columnconfigure(0, weight=1)
 
@@ -137,20 +148,26 @@ class HydraulicLiftSimulation:
             diagram_panel,
             text="LIFT SYSTEM",
             bg=PANEL,
-            fg=INK,
+            fg=TEXT,
             font=("Segoe UI", 9, "bold"),
-        ).grid(row=0, column=0, sticky="w", padx=18, pady=(15, 4))
+        ).grid(row=0, column=0, sticky="w", padx=20, pady=(16, 5))
+
+        tk.Label(
+            diagram_panel,
+            text="Pascal's principle, in motion",
+            bg=PANEL,
+            fg=MUTED,
+            font=("Segoe UI", 9),
+        ).grid(row=0, column=0, sticky="e", padx=20, pady=(16, 5))
 
         self.canvas = tk.Canvas(
             diagram_panel,
-            bg="#151F28",
+            bg="#0E1828",
             highlightthickness=0,
-            width=570,
-            height=440,
-            cursor="crosshair",
-            takefocus=True,
+            width=680,
+            height=480,
         )
-        self.canvas.grid(row=1, column=0, sticky="nsew", padx=8, pady=(0, 8))
+        self.canvas.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
 
         controls = tk.Frame(main, bg=PANEL, highlightthickness=1,
                             highlightbackground=LINE)
@@ -159,51 +176,27 @@ class HydraulicLiftSimulation:
 
         tk.Label(
             controls,
-            text="SIMULATION CONTROLS",
+            text="ENGINEERING CONTROLS",
             bg=PANEL,
-            fg=INK,
+            fg=TEXT,
             font=("Segoe UI", 9, "bold"),
-        ).grid(row=0, column=0, sticky="w", padx=18, pady=(15, 8))
+        ).grid(row=0, column=0, sticky="w", padx=20, pady=(16, 8))
 
         self.force_label = self._add_slider(
-            controls, 1, "Your push", self.input_force, 0, 1000, "N"
+            controls, 1, "Input force", self.input_force, 0, 1000, "N"
         )
         self.small_area_label = self._add_slider(
-            controls, 3, "Small piston", self.small_area, 0.001, 0.05, "m²"
+            controls, 3, "Input piston area", self.small_area, 0.001, 0.05, "m²"
         )
         self.large_area_label = self._add_slider(
-            controls, 5, "Big piston", self.large_area, 0.01, 0.5, "m²"
+            controls, 5, "Output piston area", self.large_area, 0.01, 0.5, "m²"
         )
         self.mass_label = self._add_slider(
-            controls, 7, "How heavy?", self.load_mass, 0, 10000, "kg"
+            controls, 7, "Load mass", self.load_mass, 0, 10000, "kg"
         )
 
-        cargo_row = tk.Frame(controls, bg=PANEL)
-        cargo_row.grid(row=9, column=0, sticky="ew", padx=18, pady=(3, 8))
-        tk.Label(
-            cargo_row,
-            text="CARGO LOAD",
-            bg=PANEL,
-            fg=MUTED,
-            font=("Segoe UI", 8, "bold"),
-        ).pack(anchor="w", pady=(0, 5))
-        cargo_buttons = tk.Frame(cargo_row, bg=PANEL)
-        cargo_buttons.pack(fill="x")
-        self.cargo_buttons = []
-        for index, (name, _mass) in enumerate(self.cargo_options):
-            cargo_buttons.columnconfigure(index, weight=1)
-            button = ttk.Button(
-                cargo_buttons,
-                text=name,
-                style="Cargo.TButton",
-                command=lambda selected=index: self._select_cargo(selected),
-            )
-            button.grid(row=0, column=index, sticky="ew", padx=(0, 4))
-            self.cargo_buttons.append(button)
-        self._mark_selected_cargo()
-
         ttk.Separator(controls).grid(
-            row=10, column=0, sticky="ew", padx=18, pady=(4, 10)
+            row=9, column=0, sticky="ew", padx=20, pady=(4, 12)
         )
 
         tk.Label(
@@ -212,17 +205,17 @@ class HydraulicLiftSimulation:
             bg=PANEL,
             fg=MUTED,
             font=("Segoe UI", 9, "bold"),
-        ).grid(row=11, column=0, sticky="w", padx=18, pady=(0, 6))
+        ).grid(row=10, column=0, sticky="w", padx=20, pady=(0, 8))
 
         self.result_vars = {}
         for row, key, title in (
-            (12, "pressure", "Pressure in the oil"),
-            (13, "output_force", "Lift's push"),
-            (14, "advantage", "Force boost"),
-            (15, "load_weight", "Cargo's weight"),
+            (11, "pressure", "Fluid pressure"),
+            (12, "output_force", "Output force"),
+            (13, "advantage", "Mechanical advantage"),
+            (14, "load_weight", "Load weight"),
         ):
             line = tk.Frame(controls, bg=PANEL)
-            line.grid(row=row, column=0, sticky="ew", padx=18, pady=3)
+            line.grid(row=row, column=0, sticky="ew", padx=20, pady=4)
             line.columnconfigure(0, weight=1)
             tk.Label(
                 line, text=title, bg=PANEL, fg=TEXT, font=("Segoe UI", 9)
@@ -234,7 +227,7 @@ class HydraulicLiftSimulation:
                 textvariable=value,
                 bg=PANEL,
                 fg=ACCENT,
-                font=("Segoe UI", 9, "bold"),
+                font=("Segoe UI", 10, "bold"),
             ).grid(row=0, column=1, sticky="e")
 
         self.status_label = tk.Label(
@@ -243,17 +236,17 @@ class HydraulicLiftSimulation:
             bg=PANEL,
             fg=GREEN,
             font=("Segoe UI", 9, "bold"),
-            wraplength=310,
+            wraplength=330,
             justify="left",
         )
-        self.status_label.grid(row=16, column=0, sticky="w", padx=18, pady=(7, 2))
+        self.status_label.grid(row=15, column=0, sticky="w", padx=20, pady=(10, 4))
 
         buttons = tk.Frame(controls, bg=PANEL)
-        buttons.grid(row=17, column=0, sticky="ew", padx=18, pady=(6, 6))
+        buttons.grid(row=16, column=0, sticky="ew", padx=20, pady=(10, 10))
         buttons.columnconfigure((0, 1), weight=1)
         self.lift_button = ttk.Button(
             buttons,
-            text="Pump lift",
+            text="Pump / Lift",
             style="Accent.TButton",
             command=self._pump,
         )
@@ -265,44 +258,118 @@ class HydraulicLiftSimulation:
             command=self._reset,
         ).grid(row=0, column=1, sticky="ew", padx=(5, 0))
 
+        automation = tk.Frame(controls, bg=PANEL)
+        automation.grid(row=17, column=0, sticky="ew", padx=20, pady=(2, 4))
+        ttk.Checkbutton(
+            automation,
+            text="AUTO PUMP",
+            variable=self.auto_run,
+            command=self._toggle_auto,
+            style="Auto.TCheckbutton",
+        ).pack(side="left")
         tk.Label(
-            controls,
-            text="Pressure transfers equally through the fluid.",
+            automation,
+            text="SPEED",
             bg=PANEL,
             fg=MUTED,
-            font=("Segoe UI", 8, "italic"),
-        ).grid(row=18, column=0, sticky="w", padx=18, pady=(1, 12))
-
-        graph_panel = tk.Frame(
-            self.root, bg=PANEL, highlightthickness=1, highlightbackground=LINE
+            font=("Segoe UI", 8, "bold"),
+        ).pack(side="left", padx=(12, 4))
+        self.speed_scale = ttk.Scale(
+            automation,
+            from_=0.5,
+            to=2.0,
+            variable=self.auto_speed,
+            command=self._update_speed_label,
+            length=90,
         )
-        graph_panel.pack(fill="x", padx=26, pady=(0, 18))
-        graph_panel.columnconfigure(0, weight=1)
-        tk.Label(
-            graph_panel,
-            text="FORCE RESPONSE  /  output force vs. input force",
+        self.speed_scale.pack(side="left", fill="x", expand=True)
+        self.speed_label = tk.Label(
+            automation,
+            text="1.0×",
             bg=PANEL,
-            fg=INK,
+            fg=ACCENT,
             font=("Segoe UI", 9, "bold"),
-        ).grid(row=0, column=0, sticky="w", padx=16, pady=(10, 2))
-        self.graph_canvas = tk.Canvas(
-            graph_panel,
-            height=130,
-            bg="#151F28",
-            highlightthickness=0,
+            width=4,
         )
-        self.graph_canvas.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 8))
-        self.graph_canvas.bind("<Configure>", self._on_graph_resize)
+        self.speed_label.pack(side="left", padx=(5, 0))
+
+        tk.Label(
+            controls,
+            text="Pascal's principle: F₁ / A₁ = F₂ / A₂",
+            bg=PANEL,
+            fg=MUTED,
+            font=("Segoe UI", 9, "italic"),
+        ).grid(row=18, column=0, sticky="w", padx=20, pady=(4, 12))
 
     def _add_slider(self, parent, row, title, variable, minimum, maximum, unit):
+        value_text = tk.StringVar(
+            value=self._format_control_value(variable.get(), unit)
+        )
+
+        def update_entry(*_args):
+            value_text.set(self._format_control_value(variable.get(), unit))
+
+        def commit_entry(_event=None):
+            try:
+                value = float(value_text.get())
+            except ValueError:
+                self.status_label.configure(
+                    text=f"Enter a valid number for {title.lower()}.",
+                    fg=ORANGE,
+                )
+                update_entry()
+                return "break"
+
+            if not minimum <= value <= maximum:
+                self.status_label.configure(
+                    text=f"{title} must be between {minimum:g} and {maximum:g} {unit}.",
+                    fg=ORANGE,
+                )
+                update_entry()
+                return "break"
+
+            variable.set(value)
+            update_entry()
+            return "break"
+
+        heading = tk.Frame(parent, bg=PANEL)
+        heading.grid(row=row, column=0, sticky="ew", padx=20, pady=(7, 0))
+        heading.columnconfigure(0, weight=1)
         label = tk.Label(
-            parent,
-            text="",
+            heading,
+            text=title,
             bg=PANEL,
             fg=TEXT,
-            font=("Segoe UI", 9),
+            font=("Segoe UI", 10),
         )
-        label.grid(row=row, column=0, sticky="ew", padx=18, pady=(5, 0))
+        label.grid(row=0, column=0, sticky="w")
+        input_frame = tk.Frame(heading, bg=PANEL)
+        input_frame.grid(row=0, column=1, sticky="e")
+        increment = 0.001 if unit == "m²" else (10 if unit == "kg" else 1)
+        value_entry = ttk.Spinbox(
+            input_frame,
+            textvariable=value_text,
+            from_=minimum,
+            to=maximum,
+            increment=increment,
+            format="%.3f" if unit == "m²" else "%.0f",
+            width=8,
+            command=commit_entry,
+        )
+        value_entry.pack(side="left")
+        tk.Label(
+            input_frame,
+            text=unit,
+            bg=PANEL,
+            fg=MUTED,
+            font=("Segoe UI", 9),
+            width=4,
+            anchor="e",
+        ).pack(side="left", padx=(5, 0))
+        value_entry.bind("<Return>", commit_entry)
+        value_entry.bind("<FocusOut>", commit_entry)
+        variable.trace_add("write", update_entry)
+
         scale = ttk.Scale(
             parent,
             from_=minimum,
@@ -310,22 +377,13 @@ class HydraulicLiftSimulation:
             variable=variable,
             command=lambda _value: self._update_simulation(),
         )
-        scale.grid(row=row + 1, column=0, sticky="ew", padx=18, pady=(0, 4))
+        scale.grid(row=row + 1, column=0, sticky="ew", padx=20, pady=(1, 5))
         variable.trace_add("write", lambda *_args: self._update_simulation())
-
-        def update_label(*_args):
-            value = variable.get()
-            if unit in ("m²",):
-                formatted = f"{value:.3f}"
-            elif unit == "N":
-                formatted = f"{value:.0f}"
-            else:
-                formatted = f"{value:.0f}"
-            label.configure(text=f"{title}     {formatted} {unit}")
-
-        variable.trace_add("write", update_label)
-        update_label()
         return label
+
+    @staticmethod
+    def _format_control_value(value, unit):
+        return f"{value:.3f}" if unit == "m²" else f"{value:.0f}"
 
     def _update_simulation(self):
         if not hasattr(self, "result_vars"):
@@ -352,409 +410,248 @@ class HydraulicLiftSimulation:
             )
         else:
             self.status_label.configure(
-                text="This one's too heavy. Try a bigger push or a lighter cargo.",
+                text="Not enough force for this load. Increase input force or output area.",
                 fg=ORANGE,
             )
 
         self._draw_system()
-        self._draw_graph()
 
     def _draw_system(self):
         canvas = self.canvas
         canvas.delete("all")
-        width = max(canvas.winfo_width(), 500)
-        ground_y = 382
-        floor_y = 395
+        width = max(canvas.winfo_width(), 560)
+        height = max(canvas.winfo_height(), 460)
         input_x = int(width * 0.25)
         output_x = int(width * 0.70)
-        canvas.create_text(
-            input_x, 52, text="THE LITTLE PUSH", fill=MUTED, font=("Segoe UI", 9, "bold")
+        phase = self.animation_phase * 0.12
+
+        canvas.create_rectangle(
+            0, 0, width, height, fill="#0E1828", outline=""
         )
+
+        for x in range(32, width, 48):
+            canvas.create_line(x, 82, x, 398, fill="#142338")
+        for y in range(96, 398, 48):
+            canvas.create_line(32, y, width - 32, y, fill="#142338")
+
         canvas.create_text(
-            output_x, 52, text="THE BIG PAYOFF", fill=MUTED, font=("Segoe UI", 9, "bold")
-        )
-        canvas.create_text(
-            width / 2, 24, text="HYDRAULIC LIFT  /  LIVE SIMULATION",
+            width / 2, 27, text="PASCAL LAB   /   LIVE HYDRAULIC SYSTEM",
             fill=ACCENT, font=("Segoe UI", 9, "bold")
         )
-        canvas.create_line(36, 68, width - 36, 68, fill=LINE, width=1)
+        canvas.create_text(
+            input_x, 53, text="INPUT  /  FORCE", fill=MUTED,
+            font=("Segoe UI", 9, "bold")
+        )
+        canvas.create_text(
+            output_x, 53, text="OUTPUT  /  LOAD", fill=MUTED,
+            font=("Segoe UI", 9, "bold")
+        )
+        canvas.create_line(36, 72, width - 36, 72, fill=LINE, width=1)
 
-        # Connected fluid chambers
-        canvas.create_rectangle(
-            input_x - 37, 279, input_x + 37, ground_y,
-            outline="#586773", width=2, fill="#202C36"
+        for offset in range(-height, width, 38):
+            canvas.create_line(
+                offset, 398, offset + 84, height, fill="#17283C"
+            )
+            canvas.create_line(
+                offset, height, offset + 84, 398, fill="#17283C"
+            )
+
+        self._draw_prism(
+            canvas, input_x - 42, 345, output_x - 52, 374, 14, -8,
+            "#123C50", "#1B5268", "#0D2C3D", "#31677D"
         )
         canvas.create_rectangle(
-            output_x - 57, 245, output_x + 57, ground_y,
-            outline="#586773", width=2, fill="#202C36"
+            input_x + 22, 351, output_x - 56, 371,
+            fill=OIL, outline=""
         )
-        canvas.create_rectangle(
-            input_x - 34, 324, input_x + 34, ground_y - 3,
-            outline="", fill=OIL
-        )
-        canvas.create_rectangle(
-            output_x - 54, 300, output_x + 54, ground_y - 3,
-            outline="", fill=OIL
-        )
-        canvas.create_rectangle(
-            input_x + 24, 350, output_x - 24, 368,
-            outline="", fill=OIL
-        )
-        canvas.create_rectangle(
-            input_x + 24, 350, input_x + 42, 368,
-            outline="", fill=OIL
-        )
-        canvas.create_rectangle(
-            output_x - 42, 350, output_x - 24, 368,
-            outline="", fill=OIL
+        canvas.create_polygon(
+            input_x + 22, 351,
+            output_x - 56, 351,
+            output_x - 42, 343,
+            input_x + 36, 343,
+            fill="#1B8AA8", outline=""
         )
 
-        # Input piston and hand force indicator
-        piston_y = 309
+        self._draw_prism(
+            canvas, input_x - 44, 278, input_x + 44, 374, 16, -9,
+            "#152B3D", "#25465C", "#0E2232", "#59758C"
+        )
+        self._draw_prism(
+            canvas, output_x - 64, 243, output_x + 64, 374, 18, -10,
+            "#152B3D", "#25465C", "#0E2232", "#59758C"
+        )
+
+        input_level = 324 + math.sin(phase) * 2
+        output_level = 296 + math.sin(phase + 0.8) * 2
+        canvas.create_rectangle(
+            input_x - 40, input_level, input_x + 40, 371,
+            fill=OIL, outline=""
+        )
+        canvas.create_rectangle(
+            output_x - 59, output_level, output_x + 59, 371,
+            fill=OIL, outline=""
+        )
+        for x_center, level, half_width in (
+            (input_x, input_level, 39),
+            (output_x, output_level, 58),
+        ):
+            wave = []
+            for point in range(17):
+                x = x_center - half_width + point * half_width / 8
+                y = level + math.sin(phase + point * 0.55) * 2
+                wave.extend((x, y))
+            canvas.create_line(
+                *wave, fill="#72D7E8", width=2, smooth=True
+            )
+
+        flow_length = max(output_x - input_x - 90, 1)
+        for particle in range(9):
+            particle_x = input_x + 48 + (
+                self.animation_phase * 2.4 + particle * 31
+            ) % flow_length
+            particle_y = 357 + math.sin(phase + particle * 1.4) * 5
+            radius = 2 + particle % 2
+            canvas.create_oval(
+                particle_x - radius, particle_y - radius,
+                particle_x + radius, particle_y + radius,
+                fill="#A5F3FC", outline=""
+            )
+            if particle % 3 == 0:
+                canvas.create_line(
+                    particle_x - 11, particle_y,
+                    particle_x - 5, particle_y,
+                    fill="#67E8F9", width=2
+                )
+
+        piston_y = 308 + math.sin(phase * 2) * 1.5
         if self.animating and getattr(self, "input_pressing", False):
             piston_y += 16
-        canvas.create_rectangle(
-            input_x - 42, piston_y, input_x + 42, piston_y + 15,
-            fill="#758D86", outline="#CBD5DB", width=2,
-            tags=("pump_target",)
+        self._draw_prism(
+            canvas, input_x - 7, 196, input_x + 7, piston_y, 8, -5,
+            "#A9BDCA", "#D8E5EC", "#738B9A", "#DBE7ED"
         )
-        canvas.create_rectangle(
-            input_x - 7, 195, input_x + 7, piston_y,
-            fill="#687985", outline="", tags=("pump_target",)
+        self._draw_prism(
+            canvas, input_x - 45, piston_y, input_x + 45, piston_y + 16,
+            10, -6, "#B6C7D1", "#F1F7FA", "#71899A", "#F8FAFC"
         )
-        canvas.create_line(
-            input_x, 105, input_x, 166, fill=ACCENT, width=3,
-            arrow=tk.LAST, tags=("pump_target",)
+        self._draw_prism(
+            canvas, output_x - 8, 197 - self.lift_px,
+            output_x + 8, 305 - self.lift_px, 6, -4,
+            "#91A8B6", "#D9E5EB", "#627C8B", "#D9E5EB"
         )
-        canvas.create_text(
-            input_x, 88, text=f"{self.input_force.get():.0f} N",
-            fill=ACCENT, font=("Segoe UI", 10, "bold"),
-            tags=("pump_target",)
+        piston_top = 305 - self.lift_px
+        self._draw_prism(
+            canvas, output_x - 58, piston_top, output_x + 58, piston_top + 17,
+            12, -7, "#AFC0C9", "#F1F7FA", "#71899A", "#F8FAFC"
         )
 
-        # Output piston, platform, and load
-        piston_top = 285 - self.lift_px
-        canvas.create_rectangle(
-            output_x - 51, piston_top, output_x + 51, piston_top + 15,
-            fill="#758D86", outline="#CBD5DB", width=2
+        arrow_y = 119 + math.sin(phase * 1.5) * 4
+        canvas.create_line(
+            input_x, arrow_y, input_x, 170,
+            fill=ACCENT, width=3, arrow=tk.LAST
         )
-        canvas.create_rectangle(
-            output_x - 7, piston_top - 67, output_x + 7, piston_top,
-            fill="#687985", outline=""
+        canvas.create_text(
+            input_x, 98, text=f"{self.input_force.get():.0f} N",
+            fill="#7DD3FC", font=("Segoe UI", 10, "bold")
         )
+
         platform_y = piston_top - 69
-        canvas.create_rectangle(
-            output_x - 94, platform_y - 8, output_x + 94, platform_y,
-            fill="#758D86", outline="#CBD5DB", width=2
+        self._draw_prism(
+            canvas, output_x - 96, platform_y - 9, output_x + 96, platform_y,
+            16, -9, "#91A7B4", "#E6F0F4", "#5F7787", "#F8FAFC"
         )
-        cargo_name = self.cargo_options[self.cargo_index][0]
-        self._draw_cargo(canvas, cargo_name, output_x, platform_y - 8)
-
+        crate_bottom = platform_y - 9
+        crate_top = crate_bottom - 54
+        bob = math.sin(phase * 1.6) * (1 if self.animating else 2)
+        crate_top += bob
+        crate_bottom += bob
+        self._draw_prism(
+            canvas, output_x - 48, crate_top, output_x + 48, crate_bottom,
+            18, -11, "#C47A17", "#FCD34D", "#8F4E12", "#FDE68A"
+        )
         canvas.create_line(
-            38, floor_y, width - 38, floor_y, fill=INK, width=2
+            output_x - 33, crate_top + 12,
+            output_x + 30, crate_top + 12,
+            fill="#FFE7A3", width=2
         )
         canvas.create_text(
-            input_x, 417, text="SMALL PISTON", fill=MUTED,
-            font=("Segoe UI", 8, "bold")
-        )
-        canvas.create_text(
-            output_x, 417, text="LARGE PISTON", fill=MUTED,
-            font=("Segoe UI", 8, "bold")
-        )
-        canvas.create_text(
-            width / 2,
-            434,
-            text=f"JOB: {self.cargo_options[self.cargo_index][0]}   /   PUMPS: {self.pump_steps}",
-            fill=ACCENT,
-            font=("Segoe UI", 9, "bold"),
-        )
-        canvas.create_text(
-            width / 2, 454,
-            text="Click handle to pump  /  click the object to swap cargo",
-            fill=MUTED, font=("Segoe UI", 9, "italic")
-        )
-        canvas.tag_bind("pump_target", "<Button-1>", self._pump_from_canvas)
-        canvas.tag_bind(
-            "pump_target",
-            "<Enter>",
-            lambda _event: canvas.configure(cursor="hand2"),
-        )
-        canvas.tag_bind(
-            "pump_target",
-            "<Leave>",
-            lambda _event: canvas.configure(cursor="crosshair"),
-        )
-        canvas.tag_bind("cargo_target", "<Button-1>", self._next_cargo)
-        canvas.tag_bind(
-            "cargo_target",
-            "<Enter>",
-            lambda _event: canvas.configure(cursor="hand2"),
-        )
-        canvas.tag_bind(
-            "cargo_target",
-            "<Leave>",
-            lambda _event: canvas.configure(cursor="crosshair"),
+            output_x, crate_top + 30,
+            text=f"{self.load_mass.get():.0f} kg",
+            fill="#172033", font=("Segoe UI", 10, "bold")
         )
 
-    def _draw_cargo(self, canvas, name, center_x, bottom):
-        def rectangle(x1, y1, x2, y2, **options):
-            canvas.create_rectangle(
-                x1, y1, x2, y2, tags=("cargo_target",), **options
-            )
-
-        def line(*points, **options):
-            canvas.create_line(*points, tags=("cargo_target",), **options)
-
-        def oval(x1, y1, x2, y2, **options):
+        canvas.create_line(38, 397, width - 38, 397, fill="#688198", width=2)
+        for x in (input_x, output_x):
             canvas.create_oval(
-                x1, y1, x2, y2, tags=("cargo_target",), **options
+                x - 5, 392, x + 5, 402, fill=ACCENT, outline="#CFFAFE"
             )
+        canvas.create_text(
+            input_x, 419, text="SMALL PISTON", fill=MUTED,
+            font=("Segoe UI", 8, "bold")
+        )
+        canvas.create_text(
+            output_x, 419, text="LARGE PISTON", fill=MUTED,
+            font=("Segoe UI", 8, "bold")
+        )
 
-        mass = f"{self.load_mass.get():,.0f} kg"
-        if name == "ENGINE":
-            rectangle(
-                center_x - 48, bottom - 42, center_x + 48, bottom - 9,
-                fill="#465B59", outline=INK, width=2
-            )
-            rectangle(
-                center_x - 31, bottom - 55, center_x + 28, bottom - 42,
-                fill="#7D8170", outline=INK, width=2
-            )
-            rectangle(
-                center_x - 39, bottom - 9, center_x - 31, bottom,
-                fill="#394A49", outline=INK
-            )
-            rectangle(
-                center_x + 31, bottom - 9, center_x + 39, bottom,
-                fill="#394A49", outline=INK
-            )
-            line(
-                center_x + 28, bottom - 48, center_x + 47, bottom - 61,
-                center_x + 52, bottom - 61, fill=INK, width=4
-            )
-            oval(
-                center_x - 10, bottom - 35, center_x + 12, bottom - 13,
-                fill="#9E6858", outline=INK, width=2
-            )
-            canvas.create_text(
-                center_x, bottom - 48, text=mass, fill=INK,
-                font=("Segoe UI", 7, "bold"), tags=("cargo_target",)
-            )
+        lift_percent = round(self.lift_px / self.MAX_LIFT_PX * 100)
+        canvas.create_text(
+            width / 2, 449,
+            text=f"STROKES  {self.pump_steps}    /    LIFT  {lift_percent}%",
+            fill=ACCENT, font=("Segoe UI", 9, "bold")
+        )
 
-        elif name == "PIANO":
-            rectangle(
-                center_x - 43, bottom - 54, center_x + 43, bottom - 8,
-                fill="#35414A", outline=INK, width=2
-            )
-            rectangle(
-                center_x - 36, bottom - 59, center_x + 38, bottom - 52,
-                fill="#35414A", outline=INK, width=2
-            )
-            rectangle(
-                center_x - 35, bottom - 34, center_x + 35, bottom - 22,
-                fill="#C5D0D2", outline=INK
-            )
-            for key_x in range(-27, 31, 10):
-                line(
-                    center_x + key_x, bottom - 34,
-                    center_x + key_x, bottom - 22,
-                    fill=INK, width=1
-                )
-            for key_x in (-22, -2, 18):
-                rectangle(
-                    center_x + key_x, bottom - 34,
-                    center_x + key_x + 5, bottom - 28,
-                    fill=INK, outline=INK
-                )
-            rectangle(
-                center_x - 34, bottom - 8, center_x - 27, bottom,
-                fill="#35414A", outline=INK
-            )
-            rectangle(
-                center_x + 27, bottom - 8, center_x + 34, bottom,
-                fill="#35414A", outline=INK
-            )
-            canvas.create_text(
-                center_x, bottom - 44, text=mass, fill=TEXT,
-                font=("Segoe UI", 7, "bold"), tags=("cargo_target",)
-            )
+    @staticmethod
+    def _draw_prism(canvas, x1, y1, x2, y2, depth_x, depth_y,
+                    front, top, side, outline):
+        canvas.create_polygon(
+            x1, y1, x2, y1, x2 + depth_x, y1 + depth_y,
+            x1 + depth_x, y1 + depth_y,
+            fill=top, outline=outline, width=1,
+        )
+        canvas.create_polygon(
+            x2, y1, x2 + depth_x, y1 + depth_y,
+            x2 + depth_x, y2 + depth_y, x2, y2,
+            fill=side, outline=outline, width=1,
+        )
+        canvas.create_rectangle(
+            x1, y1, x2, y2, fill=front, outline=outline, width=2
+        )
 
-        elif name == "MOTOR":
-            oval(
-                center_x - 49, bottom - 46, center_x - 23, bottom - 10,
-                fill="#566E6B", outline=INK, width=2
-            )
-            rectangle(
-                center_x - 37, bottom - 46, center_x + 36, bottom - 10,
-                fill="#748D80", outline=INK, width=2
-            )
-            oval(
-                center_x + 23, bottom - 46, center_x + 49, bottom - 10,
-                fill="#566E6B", outline=INK, width=2
-            )
-            line(
-                center_x + 48, bottom - 28, center_x + 60, bottom - 28,
-                fill="#566E6B", width=5
-            )
-            rectangle(
-                center_x - 25, bottom - 53, center_x + 23, bottom - 46,
-                fill="#9B9A7F", outline=INK, width=1
-            )
-            line(
-                center_x - 20, bottom - 10, center_x - 28, bottom,
-                fill=INK, width=3
-            )
-            line(
-                center_x + 20, bottom - 10, center_x + 28, bottom,
-                fill=INK, width=3
-            )
-            canvas.create_text(
-                center_x, bottom - 29, text=mass, fill=INK,
-                font=("Segoe UI", 7, "bold"), tags=("cargo_target",)
-            )
+    def _animate_scene(self):
+        self.animation_phase += 1
+        self._draw_system()
+        self.root.after(70, self._animate_scene)
 
-        else:
-            canvas.create_polygon(
-                center_x - 57, bottom - 42,
-                center_x, bottom - 61,
-                center_x + 57, bottom - 42,
-                fill="#9E6858", outline=INK, width=2,
-                tags=("cargo_target",)
-            )
-            rectangle(
-                center_x - 47, bottom - 43, center_x + 47, bottom - 2,
-                fill="#8F8061", outline=INK, width=2
-            )
-            rectangle(
-                center_x - 36, bottom - 34, center_x - 17, bottom - 21,
-                fill="#789798", outline=INK, width=2
-            )
-            rectangle(
-                center_x + 17, bottom - 34, center_x + 36, bottom - 21,
-                fill="#789798", outline=INK, width=2
-            )
-            rectangle(
-                center_x - 8, bottom - 23, center_x + 9, bottom - 2,
-                fill="#705B4E", outline=INK, width=1
-            )
-            canvas.create_text(
-                center_x, bottom - 49, text=mass, fill=TEXT,
-                font=("Segoe UI", 7, "bold"), tags=("cargo_target",)
-            )
+    def _update_speed_label(self, _value):
+        self.speed_label.configure(text=f"{self.auto_speed.get():.1f}×")
 
-    def _on_canvas_resize(self, event):
-        size = (event.width, event.height)
-        if size != self._last_canvas_size:
-            self._last_canvas_size = size
-            self._draw_system()
-
-    def _on_graph_resize(self, _event):
-        self._draw_graph()
-
-    def _draw_graph(self):
-        if not hasattr(self, "graph_canvas"):
+    def _toggle_auto(self):
+        if self.auto_run.get():
+            self.status_label.configure(
+                text="Automatic pumping started. Use the speed control to adjust cadence.",
+                fg=GREEN,
+            )
+            self._auto_pump()
             return
 
-        canvas = self.graph_canvas
-        canvas.delete("all")
-        width = max(canvas.winfo_width(), 360)
-        height = max(canvas.winfo_height(), 110)
-        left, right, top, bottom = 58, width - 18, 12, height - 26
-        plot_width = right - left
-        plot_height = bottom - top
-        max_input = 1000
-        ratio = max(self.large_area.get(), 0.0001) / max(
-            self.small_area.get(), 0.0001
-        )
-        max_output = max(max_input * ratio, self.load_mass.get() * 9.81, 1000) * 1.12
+        if self.auto_after_id is not None:
+            self.root.after_cancel(self.auto_after_id)
+            self.auto_after_id = None
+        self.status_label.configure(text="Automatic pumping paused.", fg=MUTED)
 
-        for step in range(5):
-            y = bottom - plot_height * step / 4
-            value = max_output * step / 4
-            canvas.create_line(left, y, right, y, fill=LINE, dash=(2, 4))
-            canvas.create_text(
-                left - 7, y, text=f"{value:,.0f}", fill=MUTED,
-                anchor="e", font=("Segoe UI", 7)
-            )
-
-        for step in range(5):
-            x = left + plot_width * step / 4
-            canvas.create_line(x, top, x, bottom, fill=LINE, dash=(2, 4))
-            canvas.create_text(
-                x, bottom + 12, text=f"{max_input * step / 4:.0f}",
-                fill=MUTED, font=("Segoe UI", 7)
-            )
-
-        canvas.create_line(left, top, left, bottom, fill=INK, width=1)
-        canvas.create_line(left, bottom, right, bottom, fill=INK, width=1)
-        canvas.create_text(
-            7, top + plot_height / 2, text="N",
-            fill=MUTED, anchor="w", font=("Segoe UI", 8, "bold")
-        )
-        canvas.create_text(
-            right, height - 5, text="INPUT FORCE (N)",
-            fill=MUTED, anchor="e", font=("Segoe UI", 7, "bold")
-        )
-
-        line_y = bottom - min(self.load_mass.get() * 9.81, max_output) / max_output * plot_height
-        canvas.create_line(
-            left, line_y, right, line_y,
-            fill=ORANGE, width=2, dash=(6, 4)
-        )
-        canvas.create_text(
-            right - 4, line_y - 7, text="LOAD", fill=ORANGE,
-            anchor="e", font=("Segoe UI", 7, "bold")
-        )
-
-        current_output = (
-            self.input_force.get()
-            / max(self.small_area.get(), 0.0001)
-            * max(self.large_area.get(), 0.0001)
-        )
-        curve_y = bottom - min(max_input * ratio, max_output) / max_output * plot_height
-        canvas.create_line(
-            left, bottom, right, curve_y,
-            fill=OIL, width=3, smooth=True
-        )
-        point_x = left + self.input_force.get() / max_input * plot_width
-        point_y = bottom - min(current_output, max_output) / max_output * plot_height
-        canvas.create_oval(
-            point_x - 5, point_y - 5, point_x + 5, point_y + 5,
-            fill=ACCENT, outline=PANEL, width=2
-        )
-
-    def _pump_from_canvas(self, _event):
-        self.canvas.focus_set()
+    def _auto_pump(self):
+        self.auto_after_id = None
+        if not self.auto_run.get() or self.animating:
+            return
         self._pump()
-        return "break"
-
-    def _pump_from_keyboard(self, _event):
-        self._pump()
-        return "break"
-
-    def _select_cargo(self, index):
-        self.cargo_index = index
-        self.load_mass.set(self.cargo_options[index][1])
-        self._mark_selected_cargo()
-
-    def _next_cargo(self, _event):
-        next_index = (self.cargo_index + 1) % len(self.cargo_options)
-        self._select_cargo(next_index)
-        return "break"
-
-    def _mark_selected_cargo(self):
-        for index, button in enumerate(self.cargo_buttons):
-            button.configure(
-                style=(
-                    "SelectedCargo.TButton"
-                    if index == self.cargo_index
-                    else "Cargo.TButton"
-                )
-            )
 
     def _pump(self):
         if self.animating:
             return
+        if self.auto_after_id is not None:
+            self.root.after_cancel(self.auto_after_id)
+            self.auto_after_id = None
 
         output_force = (
             self.input_force.get()
@@ -762,15 +659,17 @@ class HydraulicLiftSimulation:
             * max(self.large_area.get(), 0.0001)
         )
         if output_force < self.load_mass.get() * 9.81:
+            self.auto_run.set(False)
             self.status_label.configure(
-                text="No lift yet! Add some muscle or pick a lighter load.",
+                text="Lift blocked: increase force or piston area to move this load.",
                 fg=ORANGE,
             )
             return
 
         if self.lift_px >= self.MAX_LIFT_PX:
+            self.auto_run.set(False)
             self.status_label.configure(
-                text="All the way up! Swap the cargo or start a fresh job.",
+                text="Maximum lift reached. Press Reset to lower the platform.",
                 fg=ORANGE,
             )
             return
@@ -795,7 +694,8 @@ class HydraulicLiftSimulation:
         if frame < 16:
             self.input_pressing = False
             progress = (frame - 7) / 9
-            self.lift_px = self.lift_start + self.lift_increment * progress
+            eased_progress = progress * progress * (3 - 2 * progress)
+            self.lift_px = self.lift_start + self.lift_increment * eased_progress
             self._draw_system()
             self.root.after(25, lambda: self._animate_pump(frame + 1))
             return
@@ -807,14 +707,20 @@ class HydraulicLiftSimulation:
         self.lift_button.state(["!disabled"])
         self._update_simulation()
         self.status_label.configure(
-            text=f"Nice! That's {self.pump_steps} pump"
-            f"{'s' if self.pump_steps != 1 else ''}. Keep going!",
+            text=f"Lifted one stroke. Total strokes: {self.pump_steps}.",
             fg=GREEN,
         )
+        if self.auto_run.get():
+            delay = int(600 / max(self.auto_speed.get(), 0.5))
+            self.auto_after_id = self.root.after(delay, self._auto_pump)
 
     def _reset(self):
         if self.animating:
             return
+        self.auto_run.set(False)
+        if self.auto_after_id is not None:
+            self.root.after_cancel(self.auto_after_id)
+            self.auto_after_id = None
         self.lift_px = 0
         self.pump_steps = 0
         self._update_simulation()
